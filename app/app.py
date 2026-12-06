@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import uuid
+from collections import deque
 from datetime import datetime, timezone
 
 from flask import Flask, g, jsonify, render_template, request, send_from_directory
@@ -125,6 +126,120 @@ def color_at_version(db: sqlite3.Connection, cell_no: int, version: int) -> str 
         (cell_no, version),
     ).fetchone()
     return row["color"] if row else None
+
+
+# --------------------------------------------------------------------------- #
+# 连片换色：四连通同色域 + 发布时按最新稿复核
+# --------------------------------------------------------------------------- #
+def cell_row_col(cell_no: int) -> tuple[int, int]:
+    """格号（1..80，行优先、每行 GRID_COLS 格）-> (row, col)，均从 0 起。"""
+    return (cell_no - 1) // GRID_COLS, (cell_no - 1) % GRID_COLS
+
+
+def neighbor_cells(cell_no: int) -> list[int]:
+    """上下左右四邻格（不含对角、不越界）。"""
+    row, col = cell_row_col(cell_no)
+    out: list[int] = []
+    if row > 0:
+        out.append(cell_no - GRID_COLS)          # 上
+    if row + 1 < GRID_ROWS:
+        out.append(cell_no + GRID_COLS)          # 下
+    if col > 0:
+        out.append(cell_no - 1)                  # 左
+    if col + 1 < GRID_COLS:
+        out.append(cell_no + 1)                  # 右
+    return out
+
+
+def flood_same_color(
+    color_of: dict[int, str], start: int, color: str
+) -> list[int]:
+    """从 start 出发，沿上下左右遍历与 color 同色的全部格（含起点）。"""
+    seen = {start}
+    queue = deque([start])
+    while queue:
+        cur = queue.popleft()
+        for nxt in neighbor_cells(cur):
+            if nxt not in seen and color_of.get(nxt) == color:
+                seen.add(nxt)
+                queue.append(nxt)
+    return sorted(seen)
+
+
+def plan_region_recolor(
+    current: dict[int, str],
+    start: int,
+    origin_color: str,
+    preview_set: set[int],
+    keep_set: set[int],
+) -> dict:
+    """连片换色发布前的权威复核（必须在写事务内、基于最新稿颜色调用）。
+
+    规则（对应需求）：
+    1. 起点当前色必须仍是预览时的原色 ``origin_color``；否则整单不发新版
+       （``abort = "start_color_changed"``，例如另一页已交错改了起点）。
+    2. 传播路径只允许落在预览范围 ``preview_set`` 内，且每一格当前仍是原色
+       ``origin_color``。设计师标记「保留原色」的格子不会被改色、仍为原色，
+       因此可以作为通路连接其两侧——保留格不是墙。
+    3. 实际换色集合 = 预览范围内、未被标记保留、且仍与起点连通的格。
+    4. 预览范围内其余原定待换格全部进入 ``skipped``，原因：
+       - ``kept``          设计师点选保留原色；
+       - ``color_changed``  该格在最新稿中已不是原色（被交错改稿改动）；
+       - ``disconnected``  该格仍是原色，但通往起点的原色路径被改动隔断。
+    5. 没有任何可换格时 ``abort = "nothing_to_recolor"``，不发新版。
+    """
+    if current.get(start) != origin_color:
+        return {
+            "abort": "start_color_changed",
+            "reachable": set(),
+            "recolored": [],
+            "skipped": [],
+            "start_current_color": current.get(start),
+        }
+
+    reachable: set[int] = {start}
+    queue = deque([start])
+    while queue:
+        cur = queue.popleft()
+        for nxt in neighbor_cells(cur):
+            if (
+                nxt not in reachable
+                and nxt in preview_set
+                and current.get(nxt) == origin_color
+            ):
+                reachable.add(nxt)
+                queue.append(nxt)
+
+    recolored = sorted(
+        n for n in preview_set if n not in keep_set and n in reachable
+    )
+    skipped: list[dict] = []
+    for n in sorted(preview_set):
+        if n in recolored:
+            continue
+        if n in keep_set:
+            reason = "kept"
+        elif current.get(n) != origin_color:
+            reason = "color_changed"
+        else:
+            reason = "disconnected"
+        skipped.append(
+            {
+                "cell_no": n,
+                "reason": reason,
+                "origin_color": origin_color,
+                "current_color": current.get(n),
+            }
+        )
+
+    abort = None if recolored else "nothing_to_recolor"
+    return {
+        "abort": abort,
+        "reachable": reachable,
+        "recolored": recolored,
+        "skipped": skipped,
+        "start_current_color": origin_color,
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -269,6 +384,202 @@ def create_app() -> Flask:
             raise
         return jsonify(
             {"ok": True, "version": new_version, "changed_cells": sorted(norm)}
+        )
+
+    @app.get("/api/draft/region-preview")
+    def api_region_preview():
+        """连片预览（服务端权威计算）：返回起点当前同色的四连通格集合。
+
+        改稿页的即时预览在浏览器端用同一算法计算；该接口供联调/自测对照，
+        也可在刷新后复核预览范围。
+        """
+        raw = request.args.get("start_cell")
+        try:
+            start = int(raw)
+        except (TypeError, ValueError):
+            return jsonify({"error": "start_cell 必须为整数格号"}), 400
+        if not (1 <= start <= CELL_COUNT):
+            return jsonify({"error": f"非法格号: {raw!r}"}), 400
+        db = get_db()
+        version = db.execute("SELECT MAX(version) AS v FROM versions").fetchone()["v"]
+        rows = db.execute("SELECT cell_no, current_color FROM cells").fetchall()
+        color_of = {r["cell_no"]: r["current_color"] for r in rows}
+        origin = color_of.get(start)
+        if origin is None:
+            return jsonify({"error": "起点格不存在"}), 404
+        preview = flood_same_color(color_of, start, origin)
+        return jsonify(
+            {
+                "version": version,
+                "start_cell": start,
+                "origin_color": origin,
+                "preview_cells": preview,
+            }
+        )
+
+    @app.post("/api/draft/recolor-region")
+    def api_recolor_region():
+        """连片换色发布：预览 + 保留格 -> 按最新稿复核 -> 发新版。
+
+        入参：
+          start_cell     起点格（预览时点击的格）
+          color          新色 #RRGGBB
+          origin_color   预览时起点的原色（用于识别“起点已变色”）
+          preview_cells  预览范围（当时四连通同色格全集，即原定待换格）
+          keep_cells     设计师点选保留原色的格（必须在 preview_cells 内）
+          base_version   预览所依据的稿版本（仅回显/排查，不参与强约束）
+
+        成功发版返回 published=true 与 recolored / skipped；
+        起点已变色或无格可换时 published=false 且不写 versions/cells。
+        """
+        payload = request.get_json(force=True, silent=True) or {}
+
+        def bad(msg: str):
+            return jsonify({"error": msg}), 400
+
+        start = payload.get("start_cell")
+        new_color = str(payload.get("color") or "").strip().upper()
+        origin_color = str(payload.get("origin_color") or "").strip().upper()
+        preview_raw = payload.get("preview_cells")
+        keep_raw = payload.get("keep_cells") or []
+        base_version = payload.get("base_version")
+
+        if not isinstance(start, int) or isinstance(start, bool):
+            return bad("start_cell 必须为整数格号")
+        if not (1 <= start <= CELL_COUNT):
+            return bad(f"非法起点格号: {start}")
+        if not is_hex_color(new_color):
+            return bad(f"非法新色号: {payload.get('color')!r}")
+        if not is_hex_color(origin_color):
+            return bad(f"非法原色号: {payload.get('origin_color')!r}")
+        if not isinstance(preview_raw, list) or not preview_raw:
+            return bad("preview_cells 必须为非空数组")
+        if not isinstance(keep_raw, list):
+            return bad("keep_cells 必须为数组")
+        if base_version is not None and (
+            not isinstance(base_version, int)
+            or isinstance(base_version, bool)
+            or base_version < 1
+        ):
+            return bad("base_version 非法")
+
+        preview_set: set[int] = set()
+        for n in preview_raw:
+            if not isinstance(n, int) or isinstance(n, bool) or not (
+                1 <= n <= CELL_COUNT
+            ):
+                return bad(f"预览范围含非法格号: {n!r}")
+            preview_set.add(n)
+        if start not in preview_set:
+            return bad("起点格必须包含在 preview_cells 预览范围内")
+
+        keep_set: set[int] = set()
+        for n in keep_raw:
+            if not isinstance(n, int) or isinstance(n, bool) or not (
+                1 <= n <= CELL_COUNT
+            ):
+                return bad(f"保留格含非法格号: {n!r}")
+            if n not in preview_set:
+                return bad(f"保留格 #{n} 不在预览范围内")
+            keep_set.add(n)
+
+        # 新色与原色相同：没有实际换色内容，按“无格可换”处理（不发版）。
+        if new_color == origin_color:
+            return jsonify(
+                {
+                    "ok": True,
+                    "published": False,
+                    "reason": "same_color",
+                    "message": "新色与起点原色相同，没有可换的格",
+                    "start_cell": start,
+                    "origin_color": origin_color,
+                    "new_color": new_color,
+                    "base_version": base_version,
+                    "preview_cells": sorted(preview_set),
+                    "keep_cells": sorted(keep_set),
+                    "reachable": sorted(preview_set),
+                    "recolored": [],
+                    "skipped": [],
+                }
+            )
+
+        db = get_db()
+        db.execute("BEGIN IMMEDIATE")  # 串行化：复核与写版在同一写事务内
+        try:
+            rows = db.execute(
+                "SELECT cell_no, current_color FROM cells"
+            ).fetchall()
+            current = {r["cell_no"]: r["current_color"] for r in rows}
+            plan = plan_region_recolor(
+                current, start, origin_color, preview_set, keep_set
+            )
+
+            if plan["abort"] is not None:
+                # 业务性不发版：释放写锁，回传复核明细供页面提示。
+                db.rollback()
+                reason_text = {
+                    "start_color_changed": "起点在最新稿中已变色，本次连片换色作废",
+                    "nothing_to_recolor": "没有仍与起点相连且待换的格，不发新版",
+                }[plan["abort"]]
+                return jsonify(
+                    {
+                        "ok": True,
+                        "published": False,
+                        "reason": plan["abort"],
+                        "message": reason_text,
+                        "start_cell": start,
+                        "origin_color": origin_color,
+                        "start_current_color": plan["start_current_color"],
+                        "new_color": new_color,
+                        "base_version": base_version,
+                        "preview_cells": sorted(preview_set),
+                        "keep_cells": sorted(keep_set),
+                        "reachable": sorted(plan["reachable"]),
+                        "recolored": [],
+                        "skipped": plan["skipped"],
+                    }
+                )
+
+            new_version = (
+                db.execute("SELECT MAX(version) AS v FROM versions").fetchone()["v"]
+                + 1
+            )
+            db.execute(
+                "INSERT INTO versions(version, created_at) VALUES (?, ?)",
+                (new_version, now_iso()),
+            )
+            for cell_no in plan["recolored"]:
+                db.execute(
+                    "UPDATE cells SET current_color = ?, draft_version = ?"
+                    " WHERE cell_no = ?",
+                    (new_color, new_version, cell_no),
+                )
+                db.execute(
+                    "INSERT INTO cell_snapshots(cell_no, version, color)"
+                    " VALUES (?, ?, ?)",
+                    (cell_no, new_version, new_color),
+                )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        return jsonify(
+            {
+                "ok": True,
+                "published": True,
+                "version": new_version,
+                "start_cell": start,
+                "origin_color": origin_color,
+                "new_color": new_color,
+                "base_version": base_version,
+                "preview_cells": sorted(preview_set),
+                "keep_cells": sorted(keep_set),
+                "reachable": sorted(plan["reachable"]),
+                "recolored": plan["recolored"],
+                "skipped": plan["skipped"],
+                "changed_cells": plan["recolored"],
+            }
         )
 
     @app.post("/api/records/sync")

@@ -21,14 +21,26 @@
       <h2 style="margin:0">色稿版本：<span id="curVersion">-</span></h2>
       <span class="muted" id="versionMeta"></span>
       <span style="flex:1"></span>
-      <button id="resetBtn" class="secondary">放弃改动</button>
-      <button id="publishBtn">发布新版</button>
+      <button id="resetBtn" class="secondary">放弃逐格改动</button>
+      <button id="publishBtn">发布逐格新版</button>
     </div>
     <p class="muted" style="margin:8px 0 0">
-      点击格子选色并修改；可连续改多格后一次发布。发布后改动格生成新版本快照，未改格保留旧稿。
+      两种改稿方式：<b>逐格改色</b>（点格选色，多格攒批后一次发布）；
+      <b>连片换色</b>（点起点、选新色，自动预览上下左右连通的同色格，可点选保留格后整片发布）。
+      发布后改动格生成新版本快照，未改格保留旧稿。
     </p>
   </div>
 
+  <div class="card">
+    <div class="mode-tabs" role="tablist" aria-label="改稿方式">
+      <button type="button" id="modeCellBtn" class="mode-tab active"
+              data-mode="cell" role="tab" aria-selected="true">✏️ 逐格改色</button>
+      <button type="button" id="modeRegionBtn" class="mode-tab"
+              data-mode="region" role="tab" aria-selected="false">🧩 连片换色（四连通）</button>
+    </div>
+  </div>
+
+  <!-- 逐格改色面板（原有流程） -->
   <div class="card" id="editPanel" hidden>
     <div class="row">
       <b>格号 <span id="editCellNo"></span></b>
@@ -39,12 +51,38 @@
     </div>
   </div>
 
-  <div class="card">
-    <div id="wall" class="wall"></div>
+  <!-- 连片换色面板（新增） -->
+  <div class="card" id="regionPanel" hidden>
+    <div class="row">
+      <b>🧩 连片换色</b>
+      <span class="muted" id="regionStartInfo">第一步：点击墙面上任意一格作为起点</span>
+      <span style="flex:1"></span>
+      <label class="region-color-label">新色
+        <input type="color" id="regionPicker" value="#7C3AED">
+      </label>
+      <span id="regionHex" class="muted">#7C3AED</span>
+      <button id="regionClear" class="secondary" type="button">重选起点</button>
+      <button id="regionPublish" type="button" disabled>发布连片换色</button>
+    </div>
+    <div class="region-rules muted">
+      ① 点一格作起点 → 自动圈出沿<b>上 / 下 / 左 / 右</b>四连通的同色格作为预览范围；
+      ② 选新色后预览换色效果；③ 再点预览中的格子可标记 / 取消「<b>保留原色</b>」，
+      保留格不改色、仍是原色通路，不会隔断两侧；④ 发布时服务器按<b>最新稿</b>复核：
+      路径不得超出预览范围，且只能经过仍是原色的格；仍与起点相连的待换格一并换色并生成新版，
+      被跳过的原定待换格会在下方列出。起点在预览后被另一页改色、或没有可换格时，不发新版。
+    </div>
+    <div id="regionPreviewInfo" class="region-preview-info"></div>
+    <div id="regionKeepList" class="pill-list region-keep-list"></div>
+    <div id="regionResult" class="region-result" aria-live="polite"></div>
   </div>
 
   <div class="card">
-    <h2>待发布改动（<span id="changeCount">0</span>）</h2>
+    <div id="wall" class="wall" aria-label="样墙网格"></div>
+    <p class="muted" id="wallLegend" style="margin-top:10px"></p>
+  </div>
+
+  <div class="card" id="changeCard">
+    <h2>逐格待发布改动（<span id="changeCount">0</span>）</h2>
     <table id="changeTable">
       <thead><tr><th>格号</th><th>原稿色</th><th>新色</th><th></th></tr></thead>
       <tbody></tbody>

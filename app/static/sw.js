@@ -1,6 +1,6 @@
 // Service Worker：缓存应用外壳，施工页断网仍可打开、登记。
 // API 请求一律走网络（不缓存），离线时由页面队列接管。
-const CACHE = "mosaic-shell-v1";
+const CACHE = "mosaic-shell-v2";
 const SHELL = [
   "/",
   "/worker",
