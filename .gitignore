@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 运行期数据库
+instance/
+
+# 本地引导的依赖（沙箱无系统 pip 时使用，不属项目）
+.pylibs/
+
+# 系统/编辑器
+.DS_Store
+*.swp

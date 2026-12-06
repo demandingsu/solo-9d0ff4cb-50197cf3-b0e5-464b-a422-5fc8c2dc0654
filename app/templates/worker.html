@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>施工员领稿登记 · 马赛克核对</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>🧱 马赛克样墙核对</h1>
+  <nav>
+    <a href="/designer">设计师 · 改稿</a>
+    <a href="/worker" class="active">施工员 · 领稿登记</a>
+    <a href="/review">核对页 · 换砖清单</a>
+  </nav>
+</header>
+<main>
+  <div class="card">
+    <div class="row">
+      <h2 style="margin:0">领稿版本：<span id="draftVersion">未领稿</span></h2>
+      <span id="netBadge" class="badge off">检测中…</span>
+      <span id="queueBadge" class="badge wait" hidden>待补交 0 笔</span>
+      <span style="flex:1"></span>
+      <button id="refreshDraft" class="secondary">重新领稿</button>
+      <button id="syncNow">立即补交</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">
+      点格子登记实贴色。断网时记录保存在本机，联网后自动补交；补交失败的留在队列继续等待，绝不丢单。
+      同一格多次登记时，以最后登记的一笔为准。
+    </p>
+  </div>
+
+  <div class="card" id="regPanel" hidden>
+    <div class="row">
+      <b>登记格号 <span id="regCellNo"></span></b>
+      <span class="muted">稿色 <span id="regDraftColor"></span></span>
+      <input type="color" id="regPicker">
+      <span id="regHex" class="muted"></span>
+      <span style="flex:1"></span>
+      <button id="regSubmit">登记实贴色</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div id="wall" class="wall"></div>
+    <p class="muted" style="margin-top:10px">
+      图例：格内大字为格号；左上圆点为实贴色（绿=与稿一致，红=与稿不符），✓ 已同步，⏳ 本机待补交。
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>本机登记流水（<span id="logCount">0</span>）</h2>
+    <table>
+      <thead><tr><th>登记时间</th><th>格号</th><th>实贴色</th><th>领稿版</th><th>状态</th></tr></thead>
+      <tbody id="logBody"></tbody>
+    </table>
+  </div>
+</main>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/worker.js"></script>
+</body>
+</html>

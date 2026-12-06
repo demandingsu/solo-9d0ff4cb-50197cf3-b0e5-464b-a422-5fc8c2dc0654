@@ -1,0 +1,19 @@
+services:
+  mosaic:
+    build: .
+    container_name: mosaic-wall
+    ports:
+      - "8000:8000"
+    environment:
+      MOSAIC_DB: /data/mosaic.db
+    volumes:
+      - mosaic-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mosaic-data:

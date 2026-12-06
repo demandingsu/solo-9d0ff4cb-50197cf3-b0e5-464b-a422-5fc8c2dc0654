@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设计师改稿 · 马赛克核对</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>🧱 马赛克样墙核对</h1>
+  <nav>
+    <a href="/designer" class="active">设计师 · 改稿</a>
+    <a href="/worker">施工员 · 领稿登记</a>
+    <a href="/review">核对页 · 换砖清单</a>
+  </nav>
+</header>
+<main>
+  <div class="card">
+    <div class="row">
+      <h2 style="margin:0">色稿版本：<span id="curVersion">-</span></h2>
+      <span class="muted" id="versionMeta"></span>
+      <span style="flex:1"></span>
+      <button id="resetBtn" class="secondary">放弃改动</button>
+      <button id="publishBtn">发布新版</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">
+      点击格子选色并修改；可连续改多格后一次发布。发布后改动格生成新版本快照，未改格保留旧稿。
+    </p>
+  </div>
+
+  <div class="card" id="editPanel" hidden>
+    <div class="row">
+      <b>格号 <span id="editCellNo"></span></b>
+      <input type="color" id="colorPicker">
+      <span id="editHex" class="muted"></span>
+      <span style="flex:1"></span>
+      <button id="applyColor" class="secondary">应用到该格</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div id="wall" class="wall"></div>
+  </div>
+
+  <div class="card">
+    <h2>待发布改动（<span id="changeCount">0</span>）</h2>
+    <table id="changeTable">
+      <thead><tr><th>格号</th><th>原稿色</th><th>新色</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</main>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/designer.js"></script>
+</body>
+</html>

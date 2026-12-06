@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>马赛克样墙核对平台</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>🧱 马赛克样墙核对</h1>
+  <nav>
+    <a href="/designer">设计师 · 改稿</a>
+    <a href="/worker">施工员 · 领稿登记</a>
+    <a href="/review">核对页 · 换砖清单</a>
+  </nav>
+</header>
+<main>
+  <div class="card">
+    <h2>样墙核对流程</h2>
+    <ol>
+      <li><b>设计师</b>在<a href="/designer">改稿页</a>逐格改色，发布后生成新版色稿（v2、v3……），旧稿自动留快照。</li>
+      <li><b>施工员</b>在同一台平板上打开<a href="/worker">施工页</a>领稿；断网也能逐格登记实贴色，记录先存本机，联网后自动补交，失败留待再交。</li>
+      <li>旧记录晚到或重传时，每格仍以<b>最后登记的一笔</b>为准（服务器按收件序号判定，重传幂等）。</li>
+      <li>在<a href="/review">核对页</a>生成换砖清单：只列实贴色与当前稿不同的格子，写明格号、实贴色、目标色；
+        实贴色符合当时领的稿标「改稿」，否则标「贴错」。</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h2>三端入口</h2>
+    <div class="pill-list">
+      <a href="/designer"><button>设计师改稿页</button></a>
+      <a href="/worker"><button>施工员登记页（可离线）</button></a>
+      <a href="/review"><button class="secondary">换砖核对页</button></a>
+    </div>
+  </div>
+</main>
+</body>
+</html>

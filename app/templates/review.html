@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>换砖核对 · 马赛克核对</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>🧱 马赛克样墙核对</h1>
+  <nav>
+    <a href="/designer">设计师 · 改稿</a>
+    <a href="/worker">施工员 · 领稿登记</a>
+    <a href="/review" class="active">核对页 · 换砖清单</a>
+  </nav>
+</header>
+<main>
+  <div class="card">
+    <div class="row">
+      <h2 style="margin:0">换砖清单</h2>
+      <span class="muted" id="summary"></span>
+      <span style="flex:1"></span>
+      <label class="muted">分类筛选
+        <select id="filter" style="padding:6px 10px;border-radius:8px;border:1px solid #e4e7eb">
+          <option value="">全部</option>
+          <option value="改稿">改稿</option>
+          <option value="贴错">贴错</option>
+        </select>
+      </label>
+      <button id="refresh" class="secondary">刷新</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">
+      仅列实贴色与当前稿不同的格子。实贴色符合当时领的稿 → <b>改稿</b>（稿变了，砖照旧稿贴的）；
+      实贴色不符合领稿 → <b>贴错</b>。每格以最后登记的一笔为准。
+    </p>
+  </div>
+
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>格号</th><th>分类</th><th>实贴色</th><th>目标色（当前稿）</th>
+          <th>领稿版</th><th>领稿时稿色</th><th>登记次序 / 流水号</th><th>服务器收件时间</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <p id="empty" class="muted" hidden>暂无需要换砖的格子。</p>
+  </div>
+</main>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/review.js"></script>
+</body>
+</html>
